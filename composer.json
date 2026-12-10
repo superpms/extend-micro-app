@@ -1,0 +1,40 @@
+{
+    "name": "superpms/extend-micro-app",
+    "description": "pms microApp service foundation",
+    "license": "Apache-2.0",
+    "minimum-stability": "dev",
+    "prefer-stable": true,
+    "autoload": {
+        "files": [
+            "bin/autoload.php"
+        ],
+        "psr-4": {
+            "pms\\": "src/pms/"
+        }
+    },
+    "authors": [
+        {
+            "name": "Guest",
+            "email": "kid666@88.com"
+        }
+    ],
+    "require": {
+        "php": ">=8.2",
+        "superpms/helper-fetch": "^1.0.0",
+        "superpms/helper-micro-app": "^1.0.0"
+    },
+    "require-dev": {
+        "superpms/basic": "^1.0.0",
+        "superpms/interpreter-http": "^1.0.0"
+    },
+    "extra": {
+        "pms": {
+            "config": {
+                "micro-app": "resource/config.php"
+            },
+            "copy": {
+                "/microApp.json": "/resource/microApp.json"
+            }
+        }
+    }
+}
