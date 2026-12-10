@@ -4,22 +4,32 @@ namespace pms\extend\microApp;
 
 use pms\annotate\Inject;
 use pms\app\HttpApp;
+use pms\helper\microApp\MicroAppException;
 use pms\helper\microApp\MicroAppIdentity;
 use pms\helper\microApp\MicroAppProtocol;
 use pms\inject\HttpRequestInject;
 
 /**
- * 微服务业务接口基类：统一响应 {code, data, message}、网关身份读取与请求参数校验。
- * $validate 规则：type（string、int、float、bool、array、enum、any）、required、default、min、max、maxlength、enum、in、desc；
- * 校验通过的参数经 safe() 读取。
+ * 微服务业务接口基类：统一响应 {code, data, message}、网关身份读取与接口声明。
+ * $validate 规则：type（string、int、float、bool、array、enum、package、any）、required、default、min、max、maxlength、enum、in、package、desc；
+ * 校验通过的参数经 safe() 读取。声明 Background 注解的接口在任务进程执行。
  */
 abstract class MicroAppHttpApp extends HttpApp
 {
     #[Inject(HttpRequestInject::class)]
     protected HttpRequestInject $request;
 
+    /** @var string|list<string> 接受的请求方法 */
+    protected string|array $method = 'POST';
+
     /** @var array<string, array> 请求参数校验规则 */
     protected array $validate = [];
+
+    /** @var list<array> 参数跨字段规则，格式见 MicroAppRules::must() */
+    protected array $must = [];
+
+    /** @var array 返回结果规则，校验 success() 的 data，格式见 MicroAppRules::result() */
+    protected array $result = [];
 
     private ?array $safeParams = null;
 
@@ -60,73 +70,30 @@ abstract class MicroAppHttpApp extends HttpApp
         return $key === null ? $this->safeParams : ($this->safeParams[$key] ?? $default);
     }
 
-    /** @return array<string, mixed> 按 $validate 校验并转换后的参数 */
+    /** @return array<string, mixed> 按 $validate 校验并转换、满足 $must 的参数 */
     private function validated(): array
     {
-        return self::validateRules($this->validate, fn(string $name) => $this->request->params($name));
+        $safe = MicroAppRules::validate($this->validate, fn(string $name) => $this->request->params($name));
+        MicroAppRules::must($this->must, $safe);
+        return $safe;
     }
 
-    /**
-     * 按规则校验一组参数。type 支持 string、enum、int、float、bool、array、package（以 package 子规则校验对象）
-     * 及可调用的校验函数（返回 true 为有效）。
-     *
-     * @param array<string, array> $rules 参数规则
-     * @param callable(string): mixed $read 读取参数值
-     * @return array<string, mixed>
-     */
-    private static function validateRules(array $rules, callable $read): array
+    /** 后台接口接收请求时校验参数，返回值随任务保存。 */
+    final public function acceptParams(): array
     {
-        $safe = [];
-        foreach ($rules as $name => $rule) {
-            $desc = (string)($rule['desc'] ?? $name);
-            $value = $read($name);
-            if ($value === null || $value === '') {
-                if (!empty($rule['required'])) {
-                    throw new MicroAppBusinessException($desc . '不能为空');
-                }
-                if (array_key_exists('default', $rule)) {
-                    $safe[$name] = $rule['default'];
-                }
-                continue;
-            }
-            $type = $rule['type'] ?? 'any';
-            if (is_callable($type)) {
-                if ($type($value) !== true) {
-                    throw new MicroAppBusinessException($desc . '无效');
-                }
-                $safe[$name] = $value;
-                continue;
-            }
-            $value = match ($type) {
-                'string', 'enum' => is_scalar($value) ? (string)$value : throw new MicroAppBusinessException($desc . '须为字符串'),
-                'int', 'integer' => is_numeric($value) && (string)(int)$value === (string)$value || is_int($value) ? (int)$value : throw new MicroAppBusinessException($desc . '须为整数'),
-                'float', 'number' => is_numeric($value) ? (float)$value : throw new MicroAppBusinessException($desc . '须为数字'),
-                'bool', 'boolean' => filter_var($value, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? throw new MicroAppBusinessException($desc . '须为布尔值'),
-                'array' => is_array($value) ? $value : throw new MicroAppBusinessException($desc . '须为数组'),
-                'package' => is_array($value) && (!$value || !array_is_list($value))
-                    ? self::validateRules($rule['package'] ?? [], static fn(string $key) => $value[$key] ?? null)
-                    : throw new MicroAppBusinessException($desc . '须为对象'),
-                default => $value,
-            };
-            $allowed = $rule['in'] ?? $rule['enum'] ?? null;
-            if (is_array($allowed) && !in_array($value, $allowed, true)) {
-                throw new MicroAppBusinessException($desc . '取值无效');
-            }
-            $size = match (true) {
-                is_int($value), is_float($value) => $value,
-                is_string($value) => mb_strlen($value),
-                is_array($value) && $type !== 'package' => count($value),
-                default => null,
-            };
-            if ($size !== null && ((isset($rule['min']) && $size < $rule['min']) || (isset($rule['max']) && $size > $rule['max']))) {
-                throw new MicroAppBusinessException($desc . '超出允许范围');
-            }
-            if (isset($rule['maxlength']) && is_string($value) && mb_strlen($value) > $rule['maxlength']) {
-                throw new MicroAppBusinessException($desc . '长度超出限制');
-            }
-            $safe[$name] = $value;
-        }
-        return $safe;
+        return $this->safe();
+    }
+
+    /** 任务进程恢复接收时已校验的参数。 */
+    final public function restoreParams(array $safe): void
+    {
+        $this->safeParams = $safe;
+    }
+
+    /** 当前后台任务号，重试与重新领取时保持不变，可用于外部操作去重；直接执行的接口为 null。 */
+    protected function deliveryId(): ?string
+    {
+        return $this->request->getAttach(MicroAppContext::ATTACH_DELIVERY);
     }
 
     /** 原样输出响应体。 */
@@ -197,6 +164,9 @@ abstract class MicroAppHttpApp extends HttpApp
     /** 成功响应，$other 为附加的顶层字段（如 total）。 */
     protected function success(mixed $data, array $other = []): array
     {
+        if ($this->result !== [] && !MicroAppRules::result($this->result, $data)) {
+            throw new MicroAppException('接口结果不符合声明的返回结构', 500);
+        }
         return $this->resRaw = ['code' => 200, 'data' => $data, 'message' => 'success', ...$other];
     }
 }

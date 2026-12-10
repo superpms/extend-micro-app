@@ -7,7 +7,7 @@ use pms\hook\HttpEntrypointHook;
 use pms\hook\HttpLifecycleHook;
 
 /**
- * 启动时挂载业务路由与标准信息接口。
+ * 启动时挂载业务路由、标准信息接口，以及随 HTTP 服务启动的常驻进程、后台任务进程与 WebSocket 入口。
  */
 class Setup implements LifecycleInterface
 {
@@ -19,6 +19,8 @@ class Setup implements LifecycleInterface
         }
         if (class_exists(HttpLifecycleHook::class)) {
             HttpLifecycleHook::mount(LIFECYCLE_SERVER_BOOTED, [MicroAppProcesses::class, 'entry']);
+            HttpLifecycleHook::mount(LIFECYCLE_SERVER_BOOTED, [MicroAppJobWorkers::class, 'entry']);
+            HttpLifecycleHook::mount(LIFECYCLE_SERVER_BOOTED, [MicroAppWebSocket::class, 'entry']);
         }
     }
 }

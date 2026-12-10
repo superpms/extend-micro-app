@@ -10,13 +10,13 @@ use Swoole\Server;
 use Throwable;
 
 /**
- * 按配置 micro-app.processes 为每个常驻任务挂载独立进程。
+ * 按 microApp.json 的 processes 为每个常驻任务挂载独立进程。
  */
 final class MicroAppProcesses
 {
     public static function entry(Server $server): void
     {
-        foreach (config('micro-app.processes', []) as $class) {
+        foreach (MicroAppContext::manifest()['processes'] ?? [] as $class) {
             if (!is_string($class) || !is_subclass_of($class, MicroAppProcessInterface::class)) {
                 throw new MicroAppException('常驻任务须实现 MicroAppProcessInterface：' . json_encode($class));
             }

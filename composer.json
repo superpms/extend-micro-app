@@ -25,13 +25,15 @@
     },
     "require-dev": {
         "superpms/basic": "^1.0.0",
-        "superpms/interpreter-http": "^1.0.0"
+        "superpms/interpreter-http": "^1.0.0",
+        "superpms/interpreter-terminal": "^1.0.0"
+    },
+    "suggest": {
+        "ext-pcntl": "执行后台接口的任务进程需要",
+        "ext-pdo_sqlite": "保存后台接口的任务需要"
     },
     "extra": {
         "pms": {
-            "config": {
-                "micro-app": "resource/config.php"
-            },
             "copy": {
                 "/microApp.json": "/resource/microApp.json"
             }

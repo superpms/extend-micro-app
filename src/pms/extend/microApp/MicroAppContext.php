@@ -9,7 +9,7 @@ use pms\helper\microApp\MicroAppProtocol;
 use pms\inject\HttpRequestInject;
 
 /**
- * 当前微服务的配置、声明与请求身份。
+ * 当前微服务的启动配置、声明与请求身份，配置与声明同在宿主根目录的 microApp.json。
  */
 final class MicroAppContext
 {
@@ -19,24 +19,48 @@ final class MicroAppContext
     /** 请求附加数据中的调用方键。 */
     public const ATTACH_CALLER = 'micro_app_caller';
 
+    /** 请求附加数据中的后台任务号键。 */
+    public const ATTACH_DELIVERY = 'micro_app_delivery';
+
     private static ?array $manifest = null;
 
     /** 当前微服务名称。 */
     public static function name(): string
     {
-        return (string)config('micro-app.name');
+        return self::manifest()['name'];
     }
 
     /** 当前微服务接入 Key。 */
     public static function apiKey(): string
     {
-        return (string)config('micro-app.api_key');
+        return (string)(self::manifest()['api_key'] ?? '');
+    }
+
+    /**
+     * 监听地址，microApp.json 中格式为 "IP:端口"。
+     *
+     * @param string $protocol http、websocket
+     * @return array{host: string, port: int}
+     */
+    public static function listen(string $protocol): array
+    {
+        $address = self::manifest()[$protocol] ?? null;
+        if (!is_string($address) || !preg_match('/^(?:\[([0-9a-fA-F:.]+)]|([0-9.]+)):(\d{1,5})$/', $address, $match)) {
+            throw new MicroAppException('microApp.json 的 ' . $protocol . ' 须为 "IP:端口"');
+        }
+        return ['host' => $match[1] !== '' ? $match[1] : $match[2], 'port' => (int)$match[3]];
+    }
+
+    /** server 网关的挂载前缀。 */
+    public static function serverPrefix(): string
+    {
+        return trim((string)(self::manifest()['server']['prefix'] ?? 'microApp'), '/');
     }
 
     /** 经网关访问本服务的路径前缀：/{server.prefix}/{vendor}-{package}。 */
     public static function gatewayPath(): string
     {
-        return '/' . trim((string)config('micro-app.server.prefix'), '/') . '/' . str_replace('/', '-', self::name());
+        return '/' . self::serverPrefix() . '/' . str_replace('/', '-', self::name());
     }
 
     /**
@@ -54,7 +78,7 @@ final class MicroAppContext
         return $proto . '://' . $host . self::gatewayPath() . $path;
     }
 
-    /** 读取宿主根目录的服务声明 microApp.json。 */
+    /** 读取宿主根目录的 microApp.json。 */
     public static function manifest(): array
     {
         if (self::$manifest !== null) {
@@ -63,11 +87,11 @@ final class MicroAppContext
         $path = Path::getRoot('microApp.json');
         $content = is_file($path) ? file_get_contents($path) : false;
         if ($content === false) {
-            throw new MicroAppException('服务声明文件不存在：' . $path);
+            throw new MicroAppException('微服务配置文件不存在：' . $path);
         }
         $manifest = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
-        if (!is_array($manifest) || ($manifest['name'] ?? null) !== self::name()) {
-            throw new MicroAppException('服务声明 name 须与配置 micro-app.name 一致');
+        if (!is_string($manifest['name'] ?? null) || $manifest['name'] === '') {
+            throw new MicroAppException('microApp.json 缺少 name');
         }
         return self::$manifest = $manifest;
     }

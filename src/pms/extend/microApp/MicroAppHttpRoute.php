@@ -4,7 +4,8 @@ namespace pms\extend\microApp;
 
 use pms\contract\HttpEntrypointInterface;
 use pms\facade\Path;
-use pms\hook\HttpEntrypointHook;
+use pms\inject\HttpRequestInject;
+use pms\inject\HttpResponseInject;
 use pms\interpreter\http\sandbox\HttpRoute;
 
 /**
@@ -19,6 +20,12 @@ class MicroAppHttpRoute extends HttpRoute implements HttpEntrypointInterface
     public static function prefixes(): array
     {
         return ['/'];
+    }
+
+    /** 接口按声明的请求方法与执行方式执行。 */
+    public static function handle(HttpRequestInject $request, HttpResponseInject $response): void
+    {
+        (new MicroAppSandbox($request, $response))->run();
     }
 
     public function __construct(string $pathinfo, ?string $forward = null)

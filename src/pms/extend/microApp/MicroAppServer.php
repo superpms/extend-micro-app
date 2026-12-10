@@ -14,7 +14,7 @@ final class MicroAppServer
     /** 构造回调 server 的请求信封。 */
     public static function envelope(string $api, array $input = [], ?MicroAppIdentity $identity = null, int $timeout = 30): Envelope
     {
-        $base = rtrim((string)config('micro-app.server.url'), '/') . '/' . trim((string)config('micro-app.server.prefix', 'microApp'), '/') . '/.server';
+        $base = rtrim((string)(MicroAppContext::manifest()['server']['url'] ?? ''), '/') . '/' . MicroAppContext::serverPrefix() . '/.server';
         return MicroAppProtocol::envelope($base, MicroAppContext::apiKey(), MicroAppContext::name(), 'POST', $api, $input, $identity, $timeout);
     }
 

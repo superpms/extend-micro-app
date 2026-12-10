@@ -12,7 +12,7 @@ use pms\inject\HttpResponseInject;
 use Throwable;
 
 /**
- * 标准信息接口 /.micro-app/{manifest|health|broadcast|asset}，仅接受持有接入 Key 的调用。
+ * 标准信息接口 /.micro-app/{manifest|health|broadcast|asset|config-file|describe|job}，仅接受持有接入 Key 的调用。
  */
 final class MicroAppInfoEntrypoint implements HttpEntrypointInterface
 {
@@ -45,6 +45,12 @@ final class MicroAppInfoEntrypoint implements HttpEntrypointInterface
                 case MicroAppProtocol::PATH_CONFIG_FILE:
                     self::success($response, self::configFile($request));
                     return;
+                case MicroAppProtocol::PATH_DESCRIBE:
+                    self::success($response, MicroAppInterfaces::describe());
+                    return;
+                case MicroAppProtocol::PATH_JOB:
+                    self::success($response, MicroAppJobs::query((string)($request->params('delivery_id') ?? '')));
+                    return;
             }
             throw new MicroAppException('标准信息接口不存在', 404);
         } catch (Throwable $e) {
@@ -55,16 +61,19 @@ final class MicroAppInfoEntrypoint implements HttpEntrypointInterface
         }
     }
 
-    /** 按 micro-app.broadcast 配置分发声明订阅的宿主广播，事件名为 {hook}:{lifecycle}。 */
+    /** 按 broadcasts 项的 handler 分发声明订阅的宿主广播，事件名为 {hook}:{lifecycle}。 */
     private static function broadcast(HttpRequestInject $request): mixed
     {
         $input = json_decode((string)$request->rawContent(), true, 512, JSON_THROW_ON_ERROR);
         $event = $input['event'] ?? null;
-        $subscribed = array_map(static fn(array $item) => $item['hook'] . ':' . $item['lifecycle'], MicroAppContext::manifest()['broadcasts'] ?? []);
-        if (!is_string($event) || !in_array($event, $subscribed, true)) {
+        $handlers = [];
+        foreach (MicroAppContext::manifest()['broadcasts'] ?? [] as $item) {
+            $handlers[$item['hook'] . ':' . $item['lifecycle']] = $item['handler'] ?? null;
+        }
+        if (!is_string($event) || !array_key_exists($event, $handlers)) {
             throw new MicroAppException('未订阅的广播事件：' . (is_string($event) ? $event : ''), 400);
         }
-        $handler = config('micro-app.broadcast', [])[$event] ?? null;
+        $handler = $handlers[$event];
         if (!is_string($handler) || !is_subclass_of($handler, MicroAppBroadcastInterface::class)) {
             throw new MicroAppException('广播事件未配置处理类：' . $event, 500);
         }
