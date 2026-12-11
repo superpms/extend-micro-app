@@ -2,6 +2,7 @@
 
 namespace pms\extend\microApp;
 
+use JsonException;
 use pms\facade\Path;
 use pms\helper\microApp\MicroAppException;
 use pms\helper\microApp\MicroAppIdentity;
@@ -94,6 +95,25 @@ final class MicroAppContext
             throw new MicroAppException('microApp.json 缺少 name');
         }
         return self::$manifest = $manifest;
+    }
+
+    /** 读取项目内的私有部署连接配置，不将其写入服务声明。 */
+    public static function deploymentConnections(): array
+    {
+        $path = Path::getRoot('deploy/config/connections.json');
+        $content = is_readable($path) ? file_get_contents($path) : false;
+        if ($content === false) {
+            throw new MicroAppException('未配置微服务部署连接文件');
+        }
+        try {
+            $connections = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
+        } catch (JsonException) {
+            throw new MicroAppException('微服务部署连接文件格式无效');
+        }
+        if (!is_array($connections)) {
+            throw new MicroAppException('微服务部署连接文件格式无效');
+        }
+        return $connections;
     }
 
     /** 网关转交的用户身份，内部调用与免登录接口为 null。 */
