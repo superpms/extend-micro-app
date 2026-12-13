@@ -155,12 +155,6 @@ abstract class MicroAppHttpApp extends HttpApp
         }
     }
 
-    /** 宿主连接器、广播转交的位置参数。 */
-    protected function args(): array
-    {
-        return $this->input()['args'];
-    }
-
     /** 成功响应，$other 为附加的顶层字段（如 total）。 */
     protected function success(mixed $data, array $other = []): array
     {

@@ -3,7 +3,6 @@
 namespace pms\extend\microApp;
 
 use pms\contract\HttpEntrypointInterface;
-use pms\contract\MicroAppBroadcastInterface;
 use pms\facade\Path;
 use pms\helper\microApp\MicroAppException;
 use pms\helper\microApp\MicroAppProtocol;
@@ -12,7 +11,7 @@ use pms\inject\HttpResponseInject;
 use Throwable;
 
 /**
- * 标准信息接口 /.micro-app/{manifest|health|broadcast|asset|config-file|describe|job}，仅接受持有接入 Key 的调用。
+ * 标准信息接口 /.micro-app/{manifest|health|asset|config-file|describe|job}，仅接受持有接入 Key 的调用。
  */
 final class MicroAppInfoEntrypoint implements HttpEntrypointInterface
 {
@@ -36,9 +35,6 @@ final class MicroAppInfoEntrypoint implements HttpEntrypointInterface
                     $manifest = MicroAppContext::manifest();
                     self::success($response, ['status' => 'ok', 'name' => $manifest['name'], 'version' => $manifest['version'] ?? '']);
                     return;
-                case MicroAppProtocol::PATH_BROADCAST:
-                    self::success($response, self::broadcast($request));
-                    return;
                 case MicroAppProtocol::PATH_ASSET:
                     self::asset((string)$request->get('file', ''), $response);
                     return;
@@ -59,25 +55,6 @@ final class MicroAppInfoEntrypoint implements HttpEntrypointInterface
             $response->header('Content-Type', 'application/json; charset=utf-8');
             $response->end(json_encode(['code' => $e->getCode() ?: 500, 'data' => null, 'message' => $e->getMessage()], JSON_UNESCAPED_UNICODE));
         }
-    }
-
-    /** 按 broadcasts 项的 handler 分发声明订阅的宿主广播，事件名为 {hook}:{lifecycle}。 */
-    private static function broadcast(HttpRequestInject $request): mixed
-    {
-        $input = json_decode((string)$request->rawContent(), true, 512, JSON_THROW_ON_ERROR);
-        $event = $input['event'] ?? null;
-        $handlers = [];
-        foreach (MicroAppContext::manifest()['broadcasts'] ?? [] as $item) {
-            $handlers[$item['hook'] . ':' . $item['lifecycle']] = $item['handler'] ?? null;
-        }
-        if (!is_string($event) || !array_key_exists($event, $handlers)) {
-            throw new MicroAppException('未订阅的广播事件：' . (is_string($event) ? $event : ''), 400);
-        }
-        $handler = $handlers[$event];
-        if (!is_string($handler) || !is_subclass_of($handler, MicroAppBroadcastInterface::class)) {
-            throw new MicroAppException('广播事件未配置处理类：' . $event, 500);
-        }
-        return $handler::handle($input['args']);
     }
 
     /**
