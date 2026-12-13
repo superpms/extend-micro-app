@@ -6,6 +6,7 @@ use FilesystemIterator;
 use pms\extend\microApp\annotate\Access;
 use pms\extend\microApp\annotate\Background;
 use pms\extend\microApp\annotate\Internal;
+use pms\extend\microApp\annotate\Panel;
 use pms\extend\microApp\annotate\TerminalOnly;
 use pms\facade\Path;
 use pms\helper\microApp\MicroAppException;
@@ -98,6 +99,7 @@ final class MicroAppInterfaces
                 $background->retryAfter === null => 'background',
                 default => ['retry_after' => $background->retryAfter],
             },
+            'panel' => Panel::resolve($class),
             'internal' => $class->getAttributes(Internal::class) !== [],
             'terminals' => $terminalOnly?->newInstance()->terminals ?? [],
             'access' => $access?->newInstance()->authority ?? [],

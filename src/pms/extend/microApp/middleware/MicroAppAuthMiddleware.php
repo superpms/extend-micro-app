@@ -4,6 +4,7 @@ namespace pms\extend\microApp\middleware;
 
 use pms\app\HttpMiddlewareApp;
 use pms\extend\microApp\annotate\Internal;
+use pms\extend\microApp\annotate\Panel;
 use pms\extend\microApp\annotate\TerminalOnly;
 use pms\extend\microApp\MicroAppContext;
 use pms\helper\microApp\MicroAppException;
@@ -30,6 +31,15 @@ class MicroAppAuthMiddleware extends HttpMiddlewareApp
         $header = $this->request->header(MicroAppProtocol::HEADER_IDENTITY);
         $identity = is_string($header) && $header !== '' ? MicroAppIdentity::decode($header) : null;
         $this->request->setAttach(MicroAppContext::ATTACH_IDENTITY, $identity);
+
+        $panel = Panel::resolve($this->class);
+        if ($panel !== null && ($caller !== MicroAppProtocol::CALLER_GATEWAY || $identity === null)) {
+            throw new MicroAppException('管理面板需要网关转交身份', 403);
+        }
+        if ($caller === MicroAppProtocol::CALLER_GATEWAY
+            && $this->request->header('X-Micro-App-Panel', '') !== ($panel ?? '')) {
+            throw new MicroAppException('管理面板与接口声明不符', 403);
+        }
 
         $terminalOnly = $this->class->getAttributes(TerminalOnly::class)[0] ?? null;
         if ($terminalOnly === null) {
