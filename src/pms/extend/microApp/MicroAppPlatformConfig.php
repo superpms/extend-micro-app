@@ -17,7 +17,7 @@ final class MicroAppPlatformConfig
     {
         $all = Ctx::has(self::CTX_KEY) ? Ctx::get(self::CTX_KEY) : null;
         if (!is_array($all)) {
-            $all = MicroAppServer::call('/platform-config/get', ['keys' => self::declaredKeys()]);
+            $all = MicroAppServer::call('/platformConfig/Get', ['keys' => self::declaredKeys()]);
             Ctx::set(self::CTX_KEY, $all);
         }
         return $all[$key] ?? null;
@@ -27,7 +27,7 @@ final class MicroAppPlatformConfig
     public static function save(string $key, mixed $value): bool
     {
         Ctx::set(self::CTX_KEY, null);
-        return MicroAppServer::call('/platform-config/save', ['key' => $key, 'value' => $value]);
+        return MicroAppServer::call('/platformConfig/Save', ['key' => $key, 'value' => $value]);
     }
 
     /** @return list<string> 服务声明 manage.cfg_db 登记的配置键 */

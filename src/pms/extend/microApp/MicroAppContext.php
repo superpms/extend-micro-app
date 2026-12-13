@@ -58,6 +58,12 @@ final class MicroAppContext
         return trim((string)(self::manifest()['server']['prefix'] ?? 'microApp'), '/');
     }
 
+    /** server 宿主网关的挂载前缀，本服务回调 server 的接口挂载其下。 */
+    public static function serverGateway(): string
+    {
+        return trim((string)self::manifest()['server']['gateway'], '/');
+    }
+
     /** 经网关访问本服务的路径前缀：/{server.prefix}/{vendor}-{package}。 */
     public static function gatewayPath(): string
     {
