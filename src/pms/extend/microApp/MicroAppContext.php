@@ -103,10 +103,16 @@ final class MicroAppContext
         return self::$manifest = $manifest;
     }
 
+    /** 与 microApp.json 同一部署根目录下的私有配置目录。 */
+    public static function deploymentConfigDir(): string
+    {
+        return Path::getRoot('deploy/config');
+    }
+
     /** 读取项目内的私有部署连接配置，不将其写入服务声明。 */
     public static function deploymentConnections(): array
     {
-        $path = Path::getRoot('deploy/config/connections.json');
+        $path = path_join(self::deploymentConfigDir(), 'connections.json');
         $content = is_readable($path) ? file_get_contents($path) : false;
         if ($content === false) {
             throw new MicroAppException('未配置微服务部署连接文件');
