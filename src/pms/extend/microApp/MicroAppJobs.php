@@ -5,18 +5,15 @@ namespace pms\extend\microApp;
 use PDO;
 use pms\facade\Path;
 use pms\helper\microApp\MicroAppException;
-use Swoole\Atomic;
 
 /**
- * 后台任务库 runtime/micro-app/jobs.sqlite：接收、领取、结束、延迟重试与查询。
- * 领取写入租约，执行进程异常退出后租约到期的任务可再次领取；结果仅由当前租约持有者写入。
+ * 后台任务库 runtime/micro-app/jobs.sqlite：接收、执行、结束、延迟重试与查询。
+ * 按任务号写入执行租约，结果仅由当前租约持有者写入。
  * 连接按次打开，SQLite 连接不跨进程使用。
  */
 final class MicroAppJobs
 {
-    private static ?Atomic $signal = null;
-
-    /** 服务启动前建库，并创建各进程共享的新任务信号。 */
+    /** 启动时初始化任务库。 */
     public static function prepare(): void
     {
         $directory = self::directory();
@@ -38,7 +35,8 @@ final class MicroAppJobs
             error TEXT
         )");
         $db->exec('CREATE INDEX IF NOT EXISTS jobs_due ON jobs (status, lease_until, created_at)');
-        self::$signal = new Atomic();
+        // 无时限任务由本次服务实例持有，主进程重新启动时才释放上次的占用。
+        $db->exec("UPDATE jobs SET status = 'queued', lease_id = NULL WHERE status = 'running' AND lease_until IS NULL");
     }
 
     /**
@@ -51,36 +49,40 @@ final class MicroAppJobs
      */
     public static function submit(string $operation, array $input, array $headers): array
     {
-        if (self::$signal === null) {
-            throw new MicroAppException('后台接口需要在 microApp.json 声明 workers', 500);
-        }
         $id = self::uuid();
         self::db()->prepare("INSERT INTO jobs (id, operation, input, headers, status, created_at) VALUES (?, ?, ?, ?, 'queued', ?)")
             ->execute([$id, $operation, self::encode($input), self::encode($headers), self::now()]);
-        self::wake();
+        MicroAppDispatch::schedule($id);
         return ['status' => 'accepted', 'delivery_id' => $id];
     }
 
+    /** @return list<array{id: string, delay: int}> 服务启动时仍待执行的任务及剩余等待毫秒。 */
+    public static function pending(): array
+    {
+        $statement = self::db()->prepare("SELECT id, MAX(0, COALESCE(lease_until, 0) - ?) AS delay
+            FROM jobs WHERE status = 'queued' OR (status = 'running' AND lease_until IS NOT NULL)");
+        $statement->bindValue(1, self::now(), PDO::PARAM_INT);
+        $statement->execute();
+        return $statement->fetchAll();
+    }
+
     /**
-     * 领取一个到期任务，租约秒数须覆盖执行超时。
+     * 按任务号原子开始执行，租约秒数覆盖执行超时，null 表示持有至服务重启。
      *
      * @return array{id: string, operation: string, input: array, headers: array, lease_id: string}|null
      */
-    public static function claim(int $lease): ?array
+    public static function claim(string $id, ?int $lease): ?array
     {
         $now = self::now();
         $leaseId = self::uuid();
         $statement = self::db()->prepare("UPDATE jobs SET status = 'running', lease_id = ?, lease_until = ?
-            WHERE rowid = (
-                SELECT rowid FROM jobs
-                WHERE (status = 'queued' AND lease_until IS NULL)
-                   OR (status IN ('queued', 'running') AND lease_until <= ?)
-                ORDER BY created_at, rowid LIMIT 1
-            )
+            WHERE id = ? AND status IN ('queued', 'running')
+                AND ((status = 'queued' AND lease_until IS NULL) OR lease_until <= ?)
             RETURNING id, operation, input, headers, lease_id");
         $statement->bindValue(1, $leaseId);
-        $statement->bindValue(2, $now + $lease * 1000, PDO::PARAM_INT);
-        $statement->bindValue(3, $now, PDO::PARAM_INT);
+        $statement->bindValue(2, $lease === null ? null : $now + $lease * 1000, $lease === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
+        $statement->bindValue(3, $id);
+        $statement->bindValue(4, $now, PDO::PARAM_INT);
         $statement->execute();
         $job = $statement->fetchAll()[0] ?? null;
         if ($job === null) {
@@ -103,7 +105,7 @@ final class MicroAppJobs
         self::finish($job, 'failed', null, $error);
     }
 
-    /** 退回队列，指定秒数后再次领取。 */
+    /** 保存本次任务的下次重试时间。 */
     public static function defer(array $job, int $seconds): void
     {
         $statement = self::db()->prepare("UPDATE jobs SET status = 'queued', lease_id = NULL, lease_until = ? WHERE id = ? AND lease_id = ?");
@@ -123,9 +125,6 @@ final class MicroAppJobs
         if (preg_match('/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/D', $id) !== 1) {
             throw new MicroAppException('任务号格式错误', 400);
         }
-        if (self::$signal === null) {
-            throw new MicroAppException('任务不存在', 404);
-        }
         $statement = self::db()->prepare('SELECT operation, status, result, error FROM jobs WHERE id = ?');
         $statement->execute([$id]);
         $job = $statement->fetchAll()[0] ?? null;
@@ -138,18 +137,6 @@ final class MicroAppJobs
             'failed' => [...$data, 'error' => $job['error']],
             default => $data,
         };
-    }
-
-    /** 等待新任务信号，超过指定秒数返回，用于领取到期的重试任务。 */
-    public static function wait(float $seconds): void
-    {
-        self::$signal->wait($seconds);
-    }
-
-    /** 唤醒一个等待中的任务进程。 */
-    public static function wake(): void
-    {
-        self::$signal->wakeup();
     }
 
     /** 结束后清除参数与身份，仅保留结果。 */

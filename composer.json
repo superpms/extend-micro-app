@@ -29,8 +29,7 @@
         "superpms/interpreter-terminal": "^1.0.0"
     },
     "suggest": {
-        "ext-pcntl": "执行后台接口的任务进程需要",
-        "ext-pdo_sqlite": "保存后台接口的任务需要"
+        "ext-pdo_sqlite": "保存后台任务及查询结果需要"
     },
     "extra": {
         "pms": {

@@ -17,21 +17,25 @@ use ReflectionClass;
 final class MicroAppSandbox extends Sandbox
 {
     /**
-     * 任务进程执行已保存的任务，鉴权与参数校验在接收时已完成。
+     * 任务协程执行已保存的任务，鉴权与参数校验在接收时已完成。
      *
      * @param array{id: string, operation: string, input: array, headers: array} $job
      */
     public static function replay(array $job): mixed
     {
         $class = MicroAppInterfaces::resolve($job['operation']);
-        $sandbox = self::open($class, $job['operation'], $job['headers'], $job['input']);
-        $identity = $sandbox->request->header(MicroAppProtocol::HEADER_IDENTITY);
-        $sandbox->request->setAttach(MicroAppContext::ATTACH_IDENTITY, $identity === null ? null : MicroAppIdentity::decode($identity));
-        $sandbox->request->setAttach(MicroAppContext::ATTACH_CALLER, (string)$sandbox->request->header(MicroAppProtocol::HEADER_CALLER, ''));
-        $sandbox->request->setAttach(MicroAppContext::ATTACH_DELIVERY, $job['id']);
-        $interface = $sandbox->create($class);
-        $interface->restoreParams($job['input']);
-        return $sandbox->result($interface);
+        try {
+            $sandbox = self::open($class, $job['operation'], $job['headers'], $job['input']);
+            $identity = $sandbox->request->header(MicroAppProtocol::HEADER_IDENTITY);
+            $sandbox->request->setAttach(MicroAppContext::ATTACH_IDENTITY, $identity === null ? null : MicroAppIdentity::decode($identity));
+            $sandbox->request->setAttach(MicroAppContext::ATTACH_CALLER, (string)$sandbox->request->header(MicroAppProtocol::HEADER_CALLER, ''));
+            $sandbox->request->setAttach(MicroAppContext::ATTACH_DELIVERY, $job['id']);
+            $interface = $sandbox->create($class);
+            $interface->restoreParams($job['input']);
+            return $sandbox->result($interface);
+        } finally {
+            restore_error_handler();
+        }
     }
 
     /**

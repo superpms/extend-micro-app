@@ -12,7 +12,7 @@ use pms\inject\HttpRequestInject;
 /**
  * 微服务业务接口基类：统一响应 {code, data, message}、网关身份读取与接口声明。
  * $validate 规则：type（string、int、float、bool、array、enum、package、any）、required、default、min、max、maxlength、enum、in、package、desc；
- * 校验通过的参数经 safe() 读取。声明 Background 注解的接口在任务进程执行。
+ * 校验通过的参数经 safe() 读取。声明 Background 注解的接口在任务协程执行。
  */
 abstract class MicroAppHttpApp extends HttpApp
 {
@@ -84,13 +84,13 @@ abstract class MicroAppHttpApp extends HttpApp
         return $this->safe();
     }
 
-    /** 任务进程恢复接收时已校验的参数。 */
+    /** 任务协程恢复接收时已校验的参数。 */
     final public function restoreParams(array $safe): void
     {
         $this->safeParams = $safe;
     }
 
-    /** 当前后台任务号，重试与重新领取时保持不变，可用于外部操作去重；直接执行的接口为 null。 */
+    /** 当前后台任务号，重试与中断后重新执行时保持不变，可用于外部操作去重；直接执行的接口为 null。 */
     protected function deliveryId(): ?string
     {
         return $this->request->getAttach(MicroAppContext::ATTACH_DELIVERY);
