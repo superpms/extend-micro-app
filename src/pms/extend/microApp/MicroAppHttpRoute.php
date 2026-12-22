@@ -4,6 +4,7 @@ namespace pms\extend\microApp;
 
 use pms\contract\HttpEntrypointInterface;
 use pms\facade\Path;
+use pms\helper\microApp\MicroAppProtocol;
 use pms\inject\HttpRequestInject;
 use pms\inject\HttpResponseInject;
 use pms\interpreter\http\sandbox\HttpRoute;
@@ -16,6 +17,8 @@ class MicroAppHttpRoute extends HttpRoute implements HttpEntrypointInterface
 {
     /** 路由层终端名，用户终端读取 MicroAppContext::identity()。 */
     public const TERMINAL = 'microApp';
+
+    private array $routeParams = [];
 
     public static function prefixes(): array
     {
@@ -37,7 +40,9 @@ class MicroAppHttpRoute extends HttpRoute implements HttpEntrypointInterface
         $this->terminal = self::TERMINAL;
         $this->inApp = true;
         $this->inTerminal = true;
-        $this->inPrefix = preg_match('#^/([A-Za-z][A-Za-z0-9_]*(?:/[A-Za-z][A-Za-z0-9_]*)*)/?$#D', $pathinfo, $parts) === 1;
+        $route = MicroAppProtocol::publicRoute(MicroAppContext::manifest()['public'] ?? [], $pathinfo);
+        $this->routeParams = $route['params'] ?? [];
+        $this->inPrefix = preg_match('#^/([A-Za-z][A-Za-z0-9_]*(?:/[A-Za-z][A-Za-z0-9_]*)*)/?$#D', $route['path'] ?? $pathinfo, $parts) === 1;
         if (!$this->inPrefix) {
             return;
         }
@@ -48,7 +53,7 @@ class MicroAppHttpRoute extends HttpRoute implements HttpEntrypointInterface
 
     public function constructInterface(): array
     {
-        return [];
+        return $this->routeParams;
     }
 
     /** @return list<string> HTTP 全局配置目录 */
