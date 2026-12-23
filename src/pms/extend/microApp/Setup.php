@@ -18,6 +18,7 @@ class Setup implements LifecycleInterface
             HttpEntrypointHook::mount(MicroAppInfoEntrypoint::class);
         }
         if (class_exists(HttpLifecycleHook::class)) {
+            HttpLifecycleHook::mount(LIFECYCLE_SERVER_BOOTED, [MicroAppInfoEntrypoint::class, 'bindServer']);
             HttpLifecycleHook::mount(LIFECYCLE_SERVER_BOOTED, [MicroAppProcesses::class, 'entry']);
             HttpLifecycleHook::mount(LIFECYCLE_SERVER_BOOTED, [MicroAppDispatch::class, 'entry']);
             HttpLifecycleHook::mount(LIFECYCLE_SERVER_BOOTED, [MicroAppWebSocket::class, 'entry']);

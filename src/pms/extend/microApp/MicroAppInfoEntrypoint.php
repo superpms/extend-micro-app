@@ -8,13 +8,23 @@ use pms\helper\microApp\MicroAppException;
 use pms\helper\microApp\MicroAppProtocol;
 use pms\inject\HttpRequestInject;
 use pms\inject\HttpResponseInject;
+use Swoole\Event;
+use Swoole\Server;
 use Throwable;
 
 /**
- * 标准信息接口 /.micro-app/{manifest|health|asset|config-file|describe|job}，仅接受持有接入 Key 的调用。
+ * 微服务标准接口，重启仅接受宿主内部调用。
  */
 final class MicroAppInfoEntrypoint implements HttpEntrypointInterface
 {
+    private static ?Server $server = null;
+
+    /** 绑定当前服务实例，重启时仅关闭本服务。 */
+    public static function bindServer(Server $server): void
+    {
+        self::$server = $server;
+    }
+
     public static function prefixes(): array
     {
         return ['/.micro-app'];
@@ -46,6 +56,23 @@ final class MicroAppInfoEntrypoint implements HttpEntrypointInterface
                     return;
                 case MicroAppProtocol::PATH_JOB:
                     self::success($response, MicroAppJobs::query((string)($request->params('delivery_id') ?? '')));
+                    return;
+                case MicroAppProtocol::PATH_RESTART:
+                    if ($request->header(MicroAppProtocol::HEADER_CALLER) !== MicroAppProtocol::CALLER_SERVER) {
+                        throw new MicroAppException('接口仅接受 server 内部调用', 403);
+                    }
+                    if ($request->method() !== 'POST') {
+                        throw new MicroAppException('重启接口仅接受 POST', 405);
+                    }
+                    if (self::$server === null) {
+                        throw new MicroAppException('当前服务未绑定 Swoole 实例', 503);
+                    }
+                    self::success($response, ['status' => 'accepted']);
+                    Event::defer(static function (): void {
+                        if (!self::$server->shutdown()) {
+                            error_log('微服务重启失败，Swoole 关闭信号发送失败');
+                        }
+                    });
                     return;
             }
             throw new MicroAppException('标准信息接口不存在', 404);
