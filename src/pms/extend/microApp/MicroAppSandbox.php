@@ -17,7 +17,7 @@ use ReflectionClass;
 final class MicroAppSandbox extends Sandbox
 {
     /**
-     * 任务协程执行已保存的任务，鉴权与参数校验在接收时已完成。
+     * 任务协程执行已保存的任务并恢复所属网关，鉴权与参数校验在接收时已完成。
      *
      * @param array{id: string, operation: string, input: array, headers: array} $job
      */
@@ -26,6 +26,10 @@ final class MicroAppSandbox extends Sandbox
         $class = MicroAppInterfaces::resolve($job['operation']);
         try {
             $sandbox = self::open($class, $job['operation'], $job['headers'], $job['input']);
+            $gateway = $sandbox->request->header(MicroAppProtocol::HEADER_GATEWAY);
+            if ($gateway !== null) {
+                MicroAppContext::useGateway($gateway);
+            }
             $identity = $sandbox->request->header(MicroAppProtocol::HEADER_IDENTITY);
             $sandbox->request->setAttach(MicroAppContext::ATTACH_IDENTITY, $identity === null ? null : MicroAppIdentity::decode($identity));
             $sandbox->request->setAttach(MicroAppContext::ATTACH_CALLER, (string)$sandbox->request->header(MicroAppProtocol::HEADER_CALLER, ''));

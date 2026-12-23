@@ -2,7 +2,7 @@
 
 namespace pms\extend\microApp;
 
-use JsonException;
+use pms\facade\Ctx;
 use pms\facade\Path;
 use pms\helper\microApp\MicroAppException;
 use pms\helper\microApp\MicroAppIdentity;
@@ -23,6 +23,9 @@ final class MicroAppContext
     /** 请求附加数据中的后台任务号键。 */
     public const ATTACH_DELIVERY = 'micro_app_delivery';
 
+    /** 当前协程上下文中的网关名称键。 */
+    private const CTX_GATEWAY = 'micro_app_gateway';
+
     private static ?array $manifest = null;
 
     /** 当前微服务名称。 */
@@ -34,7 +37,7 @@ final class MicroAppContext
     /** 当前微服务接入 Key。 */
     public static function apiKey(): string
     {
-        return (string)(self::manifest()['api_key'] ?? '');
+        return self::manifest()['api_key'];
     }
 
     /**
@@ -52,55 +55,57 @@ final class MicroAppContext
         return ['host' => $match[1] !== '' ? $match[1] : $match[2], 'port' => (int)$match[3]];
     }
 
-    /** server 网关的挂载前缀。 */
-    public static function serverPrefix(): string
+    /** @return list<string> microApp.json 的 gateways 中配置的全部网关名称 */
+    public static function gateways(): array
     {
-        return trim((string)(self::manifest()['server']['prefix'] ?? 'microApp'), '/');
+        return array_keys(self::manifest()['gateways']);
     }
 
-    /** server 宿主网关的挂载前缀，本服务回调 server 的接口挂载其下。 */
-    public static function serverGateway(): string
+    /** 指定当前协程所属网关，其后的回调、对外地址与网关数据均归属该网关。 */
+    public static function useGateway(string $name): void
     {
-        return trim((string)self::manifest()['server']['gateway'], '/');
+        Ctx::set(self::CTX_GATEWAY, $name);
     }
 
-    /** 经网关访问本服务的路径前缀：/{server.prefix}/{vendor}-{package}。 */
-    public static function gatewayPath(): string
+    /** 当前网关名称，来自网关请求头、公开回调地址的 {gatewayName}、后台任务保存的请求头。 */
+    public static function gateway(): string
     {
-        return '/' . self::serverPrefix() . '/' . str_replace('/', '-', self::name());
+        return Ctx::get(self::CTX_GATEWAY) ?? throw new MicroAppException('当前请求未携带网关名称', 400);
     }
 
     /**
-     * 本服务路径对外的完整地址：取网关或 server 转交的协议、域名，路径挂在网关前缀下。
+     * 当前网关的连接配置。
+     *
+     * @return array{url: string, api_key: string, prefix: string, gateway: string}
+     */
+    public static function gatewayConfig(): array
+    {
+        $name = self::gateway();
+        return self::manifest()['gateways'][$name] ?? throw new MicroAppException('microApp.json 未配置网关：' . $name, 404);
+    }
+
+    /** 经当前网关访问本服务的路径前缀：/{prefix}/{vendor}-{package}。 */
+    public static function gatewayPath(): string
+    {
+        return '/' . self::gatewayConfig()['prefix'] . '/' . str_replace('/', '-', self::name());
+    }
+
+    /**
+     * 本服务路径对外的完整地址：取当前网关转交的协议、域名，路径挂在网关前缀下。
      *
      * @param string $path 本服务路径，以 / 开头
      */
     public static function publicUrl(HttpRequestInject $request, string $path): string
     {
-        $host = trim((string)$request->header(MicroAppProtocol::HEADER_FORWARDED_HOST, ''));
-        if ($host === '') {
-            throw new MicroAppException('当前请求未携带对外域名，无法生成对外地址');
-        }
-        $proto = trim((string)$request->header(MicroAppProtocol::HEADER_FORWARDED_PROTO, '')) ?: 'https';
-        return $proto . '://' . $host . self::gatewayPath() . $path;
+        $host = $request->header(MicroAppProtocol::HEADER_FORWARDED_HOST)
+            ?? throw new MicroAppException('当前请求未携带对外域名，无法生成对外地址');
+        return $request->header(MicroAppProtocol::HEADER_FORWARDED_PROTO) . '://' . $host . self::gatewayPath() . $path;
     }
 
     /** 读取宿主根目录的 microApp.json。 */
     public static function manifest(): array
     {
-        if (self::$manifest !== null) {
-            return self::$manifest;
-        }
-        $path = Path::getRoot('microApp.json');
-        $content = is_file($path) ? file_get_contents($path) : false;
-        if ($content === false) {
-            throw new MicroAppException('微服务配置文件不存在：' . $path);
-        }
-        $manifest = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
-        if (!is_string($manifest['name'] ?? null) || $manifest['name'] === '') {
-            throw new MicroAppException('microApp.json 缺少 name');
-        }
-        return self::$manifest = $manifest;
+        return self::$manifest ??= json_decode(file_get_contents(Path::getRoot('microApp.json')), true, 512, JSON_THROW_ON_ERROR);
     }
 
     /** 与 microApp.json 同一部署根目录下的私有配置目录。 */
@@ -113,19 +118,7 @@ final class MicroAppContext
     public static function deploymentConnections(): array
     {
         $path = path_join(self::deploymentConfigDir(), 'connections.json');
-        $content = is_readable($path) ? file_get_contents($path) : false;
-        if ($content === false) {
-            throw new MicroAppException('未配置微服务部署连接文件');
-        }
-        try {
-            $connections = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
-        } catch (JsonException) {
-            throw new MicroAppException('微服务部署连接文件格式无效');
-        }
-        if (!is_array($connections)) {
-            throw new MicroAppException('微服务部署连接文件格式无效');
-        }
-        return $connections;
+        return json_decode(file_get_contents($path), true, 512, JSON_THROW_ON_ERROR);
     }
 
     /** 网关转交的用户身份，内部调用与免登录接口为 null。 */

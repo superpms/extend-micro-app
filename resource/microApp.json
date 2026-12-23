@@ -8,8 +8,12 @@
     "broadcasts": [],
     "api_key": "",
     "http": "0.0.0.0:18800",
-    "server": {
-        "url": "",
-        "prefix": "microApp"
+    "gateways": {
+        "server": {
+            "url": "",
+            "api_key": "",
+            "prefix": "microApp",
+            "gateway": "gateway"
+        }
     }
 }

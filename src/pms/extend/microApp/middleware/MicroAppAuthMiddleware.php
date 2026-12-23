@@ -12,7 +12,8 @@ use pms\helper\microApp\MicroAppIdentity;
 use pms\helper\microApp\MicroAppProtocol;
 
 /**
- * 业务接口鉴权：核验接入 Key，解析网关转交的身份，按接口注解校验调用方与终端。
+ * 业务接口鉴权：核验接入 Key，确定所属网关，解析网关转交的身份，按接口注解校验调用方与终端。
+ * 公开回调地址声明 {gatewayName} 时以地址中的网关为准，其余请求取网关请求头。
  * 接口声明 Internal 时仅接受 server 内部调用；声明 TerminalOnly 时必须携带身份。
  * 权限由 server 业务入口鉴权，微服务不比对权限；转交身份只用于区分用户数据。
  */
@@ -22,6 +23,10 @@ class MicroAppAuthMiddleware extends HttpMiddlewareApp
     {
         if (!MicroAppProtocol::keyMatches(MicroAppContext::apiKey(), $this->request->header(MicroAppProtocol::HEADER_KEY))) {
             throw new MicroAppException('微服务接入 Key 核验失败', 401);
+        }
+        $gateway = $this->route->constructInterface()['gatewayName'] ?? $this->request->header(MicroAppProtocol::HEADER_GATEWAY);
+        if ($gateway !== null) {
+            MicroAppContext::useGateway($gateway);
         }
         $caller = (string)$this->request->header(MicroAppProtocol::HEADER_CALLER, '');
         $this->request->setAttach(MicroAppContext::ATTACH_CALLER, $caller);

@@ -11,9 +11,10 @@ use pms\interpreter\http\sandbox\HttpRequest;
  */
 final class MicroAppRequest extends HttpRequest
 {
-    /** 随任务保存的请求头：调用方、身份与对外地址。 */
+    /** 随任务保存的请求头：调用方、网关、身份与对外地址。 */
     private const CONTEXT_HEADERS = [
         MicroAppProtocol::HEADER_CALLER,
+        MicroAppProtocol::HEADER_GATEWAY,
         MicroAppProtocol::HEADER_IDENTITY,
         MicroAppProtocol::HEADER_FORWARDED_PROTO,
         MicroAppProtocol::HEADER_FORWARDED_HOST,

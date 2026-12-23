@@ -10,7 +10,7 @@ use Swoole\Server;
 use Throwable;
 
 /**
- * 按 microApp.json 的 processes 为每个常驻任务挂载独立进程。
+ * 按 microApp.json 的 processes 为每个常驻任务挂载独立进程，逐网关执行。
  */
 final class MicroAppProcesses
 {
@@ -22,18 +22,27 @@ final class MicroAppProcesses
             }
             $server->addProcess(new Process(static function () use ($class): void {
                 while (true) {
-                    try {
-                        $class::tick();
-                    } catch (Throwable $error) {
-                        echo '[' . date('Y-m-d H:i:s') . '] ' . $class . ' 执行失败：' . $error->getMessage() . PHP_EOL;
-                    } finally {
-                        if (function_exists('pdb_pool_autoclose')) {
-                            pdb_pool_autoclose();
-                        }
+                    foreach (MicroAppContext::gateways() as $gateway) {
+                        // 每个网关使用独立协程，上下文中的网关与平台配置互不影响。
+                        Coroutine::join([Coroutine::create(static fn() => self::tick($class, $gateway))]);
                     }
                     Coroutine::sleep(max(1, $class::interval()));
                 }
             }, false, 0, true));
+        }
+    }
+
+    private static function tick(string $class, string $gateway): void
+    {
+        MicroAppContext::useGateway($gateway);
+        try {
+            $class::tick();
+        } catch (Throwable $error) {
+            echo '[' . date('Y-m-d H:i:s') . '] ' . $class . ' 执行失败（网关 ' . $gateway . '）：' . $error->getMessage() . PHP_EOL;
+        } finally {
+            if (function_exists('pdb_pool_autoclose')) {
+                pdb_pool_autoclose();
+            }
         }
     }
 }
