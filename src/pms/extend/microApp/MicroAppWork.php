@@ -16,11 +16,11 @@ final class MicroAppWork
      */
     public static function run(string $work, string $id, callable $fn): mixed
     {
-        MicroAppServer::call('/work/Lock', ['work' => $work, 'id' => $id, 'action' => 'lock'], null, self::LOCK_TIMEOUT);
+        MicroAppServer::call('/base/WorkLock', ['work' => $work, 'id' => $id, 'action' => 'lock'], null, self::LOCK_TIMEOUT);
         try {
             return $fn();
         } finally {
-            MicroAppServer::call('/work/Lock', ['work' => $work, 'id' => $id, 'action' => 'unlock']);
+            MicroAppServer::call('/base/WorkLock', ['work' => $work, 'id' => $id, 'action' => 'unlock']);
         }
     }
 
@@ -32,7 +32,7 @@ final class MicroAppWork
      */
     public static function start(string $id, int $seconds = 60): MicroAppWorkLock
     {
-        MicroAppServer::call('/work/Lock', ['work' => 'app', 'id' => $id, 'seconds' => $seconds, 'action' => 'lock'], null, self::LOCK_TIMEOUT);
+        MicroAppServer::call('/base/WorkLock', ['work' => 'app', 'id' => $id, 'seconds' => $seconds, 'action' => 'lock'], null, self::LOCK_TIMEOUT);
         return new MicroAppWorkLock('app', $id);
     }
 
@@ -44,7 +44,7 @@ final class MicroAppWork
      */
     public static function hold(string $work, string $id): MicroAppWorkLock
     {
-        MicroAppServer::call('/work/Lock', ['work' => $work, 'id' => $id, 'action' => 'lock'], null, self::LOCK_TIMEOUT);
+        MicroAppServer::call('/base/WorkLock', ['work' => $work, 'id' => $id, 'action' => 'lock'], null, self::LOCK_TIMEOUT);
         return new MicroAppWorkLock($work, $id);
     }
 }

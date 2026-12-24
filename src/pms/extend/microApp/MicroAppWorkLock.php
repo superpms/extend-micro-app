@@ -19,7 +19,7 @@ final class MicroAppWorkLock
             return;
         }
         $this->finished = true;
-        MicroAppServer::call('/work/Lock', ['work' => $this->work, 'id' => $this->id, 'action' => 'unlock']);
+        MicroAppServer::call('/base/WorkLock', ['work' => $this->work, 'id' => $this->id, 'action' => 'unlock']);
     }
 
     public function __destruct()

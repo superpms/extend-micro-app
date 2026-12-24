@@ -22,7 +22,7 @@ final class MicroAppServer
     /**
      * 调用当前网关的宿主接口并返回统一响应的 data。
      *
-     * @param string $api 宿主网关接口路径，以 / 开头，如 /user/Read
+     * @param string $api 宿主网关接口路径，以 / 开头，如 /identity/UserRead
      * @param array $input 业务参数
      * @param MicroAppIdentity|null $identity 转交的用户身份
      * @param int $timeout 整体超时秒数，0 为永不超时
