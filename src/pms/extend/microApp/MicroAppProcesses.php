@@ -22,13 +22,24 @@ final class MicroAppProcesses
             }
             $server->addProcess(new Process(static function () use ($class): void {
                 while (true) {
-                    foreach (MicroAppContext::gateways() as $gateway) {
+                    foreach (self::gateways() as $gateway) {
                         // 每个网关使用独立协程，上下文中的网关与平台配置互不影响。
                         Coroutine::join([Coroutine::create(static fn() => self::tick($class, $gateway))]);
                     }
                     Coroutine::sleep(max(1, $class::interval()));
                 }
             }, false, 0, true));
+        }
+    }
+
+    /** @return list<string> 在线的网关名称 */
+    private static function gateways(): array
+    {
+        try {
+            return array_keys(array_filter(MicroAppContext::gateways(), static fn(array $gateway) => $gateway['online']));
+        } catch (Throwable $error) {
+            echo '[' . date('Y-m-d H:i:s') . '] 读取网关列表失败：' . $error->getMessage() . PHP_EOL;
+            return [];
         }
     }
 

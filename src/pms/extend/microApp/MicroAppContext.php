@@ -26,7 +26,14 @@ final class MicroAppContext
     /** 当前协程上下文中的网关名称键。 */
     private const CTX_GATEWAY = 'micro_app_gateway';
 
+    /** 网关路由器提供的网关列表的缓存秒数。 */
+    private const GATEWAYS_TTL = 60;
+
     private static ?array $manifest = null;
+
+    private static array $gateways = [];
+
+    private static int $gatewaysExpire = 0;
 
     /** 当前微服务名称。 */
     public static function name(): string
@@ -55,10 +62,32 @@ final class MicroAppContext
         return ['host' => $match[1] !== '' ? $match[1] : $match[2], 'port' => (int)$match[3]];
     }
 
-    /** @return list<string> microApp.json 的 gateways 中配置的全部网关名称 */
+    /**
+     * 主动请求的出口，即 microApp.json 的 gateway。填写 name 时出口为该网关，省略时出口为网关路由器。
+     *
+     * @return array{url: string, api_key: string, name?: string, prefix?: string}
+     */
+    public static function outlet(): array
+    {
+        return self::manifest()['gateway'];
+    }
+
+    /**
+     * 本服务接入的全部网关，键为网关名称。出口为网关路由器时由其提供，缓存 60 秒。
+     *
+     * @return array<string, array{prefix: string, public_url: ?string, online: bool}>
+     */
     public static function gateways(): array
     {
-        return array_keys(self::manifest()['gateways']);
+        $outlet = self::outlet();
+        if (isset($outlet['name'])) {
+            return [$outlet['name'] => ['prefix' => $outlet['prefix'], 'public_url' => null, 'online' => true]];
+        }
+        if (self::$gatewaysExpire <= time()) {
+            self::$gateways = array_column(MicroAppServer::gateways(), null, 'name');
+            self::$gatewaysExpire = time() + self::GATEWAYS_TTL;
+        }
+        return self::$gateways;
     }
 
     /** 指定当前协程所属网关，其后的回调、对外地址与网关数据均归属该网关。 */
@@ -73,33 +102,33 @@ final class MicroAppContext
         return Ctx::get(self::CTX_GATEWAY) ?? throw new MicroAppException('当前请求未携带网关名称', 400);
     }
 
-    /**
-     * 当前网关的连接配置。
-     *
-     * @return array{url: string, api_key: string, prefix: string, gateway: string}
-     */
-    public static function gatewayConfig(): array
-    {
-        $name = self::gateway();
-        return self::manifest()['gateways'][$name] ?? throw new MicroAppException('microApp.json 未配置网关：' . $name, 404);
-    }
-
     /** 经当前网关访问本服务的路径前缀：/{prefix}/{vendor}-{package}。 */
     public static function gatewayPath(): string
     {
-        return '/' . self::gatewayConfig()['prefix'] . '/' . str_replace('/', '-', self::name());
+        return '/' . self::currentGateway()['prefix'] . '/' . str_replace('/', '-', self::name());
     }
 
     /**
-     * 本服务路径对外的完整地址：取当前网关转交的协议、域名，路径挂在网关前缀下。
+     * 本服务路径对外的完整地址，路径挂在网关前缀下。网关登记了公网地址时使用该地址，其余取当前网关转交的协议、域名。
      *
      * @param string $path 本服务路径，以 / 开头
      */
     public static function publicUrl(HttpRequestInject $request, string $path): string
     {
-        $host = $request->header(MicroAppProtocol::HEADER_FORWARDED_HOST)
-            ?? throw new MicroAppException('当前请求未携带对外域名，无法生成对外地址');
-        return $request->header(MicroAppProtocol::HEADER_FORWARDED_PROTO) . '://' . $host . self::gatewayPath() . $path;
+        $origin = self::currentGateway()['public_url'];
+        if ($origin === null) {
+            $host = $request->header(MicroAppProtocol::HEADER_FORWARDED_HOST)
+                ?? throw new MicroAppException('当前请求未携带对外域名，无法生成对外地址');
+            $origin = $request->header(MicroAppProtocol::HEADER_FORWARDED_PROTO) . '://' . $host;
+        }
+        return $origin . self::gatewayPath() . $path;
+    }
+
+    /** @return array{prefix: string, public_url: ?string, online: bool} */
+    private static function currentGateway(): array
+    {
+        $name = self::gateway();
+        return self::gateways()[$name] ?? throw new MicroAppException('本服务未接入网关：' . $name, 404);
     }
 
     /** 读取宿主根目录的 microApp.json。 */

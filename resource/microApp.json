@@ -9,12 +9,10 @@
     "broadcasts": [],
     "api_key": "",
     "http": "0.0.0.0:18800",
-    "gateways": {
-        "server": {
-            "url": "",
-            "api_key": "",
-            "prefix": "microApp",
-            "gateway": "gateway"
-        }
+    "gateway": {
+        "name": "server",
+        "url": "",
+        "api_key": "",
+        "prefix": "microApp"
     }
 }

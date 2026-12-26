@@ -3,7 +3,7 @@
 namespace pms\contract;
 
 /**
- * 微服务常驻任务：随 HTTP 服务启动独立进程，按间隔为每个已配置网关依次执行 tick。
+ * 微服务常驻任务：随 HTTP 服务启动独立进程，按间隔为每个在线网关依次执行 tick。
  */
 interface MicroAppProcessInterface
 {
