@@ -1,5 +1,6 @@
 {
     "name": "",
+    "calls_server_gateway": false,
     "title": "",
     "icon": "",
     "version": "1.0.0",
