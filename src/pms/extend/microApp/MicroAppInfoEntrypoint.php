@@ -121,12 +121,16 @@ final class MicroAppInfoEntrypoint implements HttpEntrypointInterface
     {
         $manifest = MicroAppContext::manifest();
         $declared = [$manifest['icon'] ?? null];
+        $entry = $manifest['admin_assets']['entry'] ?? null;
+        if (is_string($entry) && preg_match('~^resource/admin/(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+(?:[.][a-zA-Z0-9_-]+)*[.]vue$~D', $entry)) {
+            $declared[] = $entry;
+        }
         foreach ($manifest['admin_assets']['files'] ?? [] as $source) {
             if (is_string($source) && preg_match('~^resource/admin/(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+(?:[.][a-zA-Z0-9_-]+)*[.](vue|js|css)$~D', $source)) {
                 $declared[] = $source;
             }
         }
-        foreach (['admin_assets', 'manage', 'customer'] as $group) {
+        foreach (['manage', 'customer'] as $group) {
             foreach ($manifest[$group] ?? [] as $key => $path) {
                 if ($key !== 'cfg_file') {
                     $declared[] = $path;
