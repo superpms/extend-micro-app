@@ -121,6 +121,11 @@ final class MicroAppInfoEntrypoint implements HttpEntrypointInterface
     {
         $manifest = MicroAppContext::manifest();
         $declared = [$manifest['icon'] ?? null];
+        foreach ($manifest['admin_assets']['files'] ?? [] as $source) {
+            if (is_string($source) && preg_match('~^resource/admin/(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+(?:[.][a-zA-Z0-9_-]+)*[.](vue|js|css)$~D', $source)) {
+                $declared[] = $source;
+            }
+        }
         foreach (['admin_assets', 'manage', 'customer'] as $group) {
             foreach ($manifest[$group] ?? [] as $key => $path) {
                 if ($key !== 'cfg_file') {
@@ -136,7 +141,7 @@ final class MicroAppInfoEntrypoint implements HttpEntrypointInterface
         if (!is_file($path)) {
             throw new MicroAppException('资源文件不存在：' . $file, 404);
         }
-        $types = ['js' => 'application/javascript', 'css' => 'text/css', 'json' => 'application/json', 'svg' => 'image/svg+xml'];
+        $types = ['vue' => 'text/plain; charset=utf-8', 'js' => 'application/javascript', 'css' => 'text/css', 'json' => 'application/json', 'svg' => 'image/svg+xml'];
         $response->header('Content-Type', $types[strtolower(pathinfo($path, PATHINFO_EXTENSION))] ?? (mime_content_type($path) ?: 'application/octet-stream'));
         $response->sendfile($path);
     }
